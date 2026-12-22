@@ -245,4 +245,28 @@ BOOST_AUTO_TEST_CASE(hardfork_parameters)
     BOOST_CHECK_EQUAL(auxpowHighParams.fDigishieldDifficultyCalculation, true);
 }
 
+BOOST_AUTO_TEST_CASE(get_next_work_no_retargeting)
+{
+    Consensus::Params params = Params(CBaseChainParams::MAIN).GetConsensus(145000);
+
+    CBlockIndex pindexLast;
+    pindexLast.nHeight = 145000;
+    pindexLast.nTime = 1395094427;
+    pindexLast.nBits = 0x1b499dfd;
+    // Twice the target spacing, so retargeting changes the difficulty
+    const int64_t nFirstBlockTime = pindexLast.nTime - 2 * params.nPowTargetTimespan;
+
+    BOOST_CHECK(CalculateDogecoinNextWorkRequired(&pindexLast, nFirstBlockTime, params) != pindexLast.nBits);
+
+    params.fPowNoRetargeting = true;
+    BOOST_CHECK_EQUAL(CalculateDogecoinNextWorkRequired(&pindexLast, nFirstBlockTime, params), pindexLast.nBits);
+
+    // Regtest does not retarget at any timespan
+    const Consensus::Params& regtestParams = Params(CBaseChainParams::REGTEST).GetConsensus(20);
+    pindexLast.nBits = 0x207fffff;
+    for (const int64_t nTimespan : {0, 1, 100, 100000}) {
+        BOOST_CHECK_EQUAL(CalculateDogecoinNextWorkRequired(&pindexLast, pindexLast.nTime - nTimespan, regtestParams), pindexLast.nBits);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
