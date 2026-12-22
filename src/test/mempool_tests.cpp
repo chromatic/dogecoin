@@ -6,6 +6,7 @@
 #include "policy/policy.h"
 #include "txmempool.h"
 #include "util.h"
+#include "validation.h"
 
 #include "test/test_bitcoin.h"
 
@@ -583,6 +584,26 @@ BOOST_AUTO_TEST_CASE(MempoolSizeLimitTest)
     // ... unless it has gone all the way to 0 (after getting past DEFAULT_INCREMENTAL_RELAY_FEE/2)
 
     SetMockTime(0);
+}
+
+BOOST_AUTO_TEST_CASE(MempoolRemoveForReorgMissingCoinsTest)
+{
+    // A mempool spend of a coinbase which is in neither the mempool nor the
+    // coins view must be removed
+    CMutableTransaction tx;
+    tx.vin.resize(1);
+    tx.vin[0].prevout = COutPoint(GetRandHash(), 0);
+    tx.vout.resize(1);
+    tx.vout[0].nValue = COIN;
+
+    CTxMemPool pool(CFeeRate(0));
+    TestMemPoolEntryHelper entry;
+    pool.addUnchecked(tx.GetHash(), entry.SpendsCoinbase(true).FromTx(tx));
+
+    // CheckSequenceLocks requires the global mempool lock
+    LOCK2(cs_main, mempool.cs);
+    pool.removeForReorg(pcoinsTip, chainActive.Height() + 1, STANDARD_LOCKTIME_VERIFY_FLAGS);
+    BOOST_CHECK_EQUAL(pool.size(), 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
